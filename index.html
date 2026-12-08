@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kernel Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#191A17; --bg2:#21231F; --bg3:#2A2D28; --bg4:#333730;
+  --rule:#3A3E35; --rule2:#2C2F29;
+  --ink:#EDEBE4; --dim:#9A9B8E; --dimmer:#6B6D62;
+  --ok:#7FD8A4; --err:#F2705C; --warn:#E8C468;
+  --ok-bg:rgba(127,216,164,.12); --err-bg:rgba(242,112,92,.12); --warn-bg:rgba(232,196,104,.12);
+  --ui:"Space Grotesk",ui-sans-serif,system-ui,-apple-system,sans-serif;
+  --code:"Fira Code",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --fs:13px; --lh:1.55;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:14px;
+  display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font-family:var(--ui);cursor:pointer}
+:focus-visible{outline:2px solid var(--ok);outline-offset:1px}
+
+/* ---------- top bar ---------- */
+.bar{display:flex;align-items:center;gap:14px;padding:9px 16px;background:var(--bg2);
+  border-bottom:1px solid var(--rule);flex:none;flex-wrap:wrap}
+.brand{font-weight:700;font-size:14px;letter-spacing:.09em;text-transform:uppercase}
+.dev{font-family:var(--code);font-size:11px;color:var(--dim);display:flex;gap:12px;flex-wrap:wrap}
+.dev b{color:var(--ink);font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:0}
+.spacer{flex:1}
+.num{font-family:var(--code);font-size:11.5px;width:52px;background:var(--bg3);color:var(--ink);
+  border:1px solid var(--rule);border-radius:4px;padding:5px 7px}
+.lbl{font-family:var(--code);font-size:10.5px;color:var(--dimmer);letter-spacing:.06em;text-transform:uppercase}
+.run{background:var(--ok);color:#0E2418;border:0;border-radius:5px;padding:8px 20px;
+  font-weight:700;font-size:13px;letter-spacing:.05em}
+.run:hover{filter:brightness(1.08)}
+.run:disabled{opacity:.45;cursor:not-allowed}
+.ghost{background:var(--bg3);color:var(--dim);border:1px solid var(--rule);border-radius:5px;
+  padding:7px 13px;font-size:12px}
+.ghost:hover{color:var(--ink);border-color:var(--dim)}
+
+/* ---------- layout ---------- */
+.wrap{flex:1;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:0}
+.pane{display:flex;flex-direction:column;min-width:0;min-height:0}
+.pane+.pane{border-left:1px solid var(--rule)}
+.ph{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--bg2);
+  border-bottom:1px solid var(--rule2);flex:none;font-family:var(--code);font-size:10.5px;
+  color:var(--dimmer);letter-spacing:.12em;text-transform:uppercase}
+.ph select{margin-left:auto;font-family:var(--code);font-size:11.5px;background:var(--bg3);
+  color:var(--ink);border:1px solid var(--rule);border-radius:4px;padding:4px 8px;text-transform:none;letter-spacing:0}
+.brief{padding:11px 15px;border-bottom:1px solid var(--rule2);font-size:13px;color:#C6C7B9;
+  line-height:1.55;flex:none;max-height:132px;overflow-y:auto}
+.brief b{color:var(--ink);font-weight:500}
+.brief .task{display:block;margin-top:7px;padding-left:10px;border-left:2px solid var(--warn);color:var(--warn)}
+
+/* ---------- editor ---------- */
+.ed{flex:1;position:relative;display:flex;min-height:0;background:var(--bg)}
+.gutter{flex:none;padding:12px 9px 12px 13px;font-family:var(--code);font-size:var(--fs);
+  line-height:var(--lh);color:var(--dimmer);text-align:right;user-select:none;overflow:hidden;
+  background:var(--bg);border-right:1px solid var(--rule2);min-width:44px}
+.edwrap{flex:1;position:relative;min-width:0;overflow:hidden}
+.edwrap pre,.edwrap textarea{
+  margin:0;padding:12px 14px;font-family:var(--code);font-size:var(--fs);line-height:var(--lh);
+  white-space:pre;tab-size:4;border:0;
+  position:absolute;inset:0;width:100%;height:100%;overflow:auto;
+}
+.edwrap pre{pointer-events:none;color:var(--ink);z-index:1}
+.edwrap textarea{background:transparent;color:transparent;caret-color:var(--ok);resize:none;z-index:2;outline:none}
+.edwrap textarea::selection{background:rgba(127,216,164,.25)}
+.tk-c{color:var(--dimmer);font-style:italic}
+.tk-s{color:var(--warn)}
+.tk-k{color:var(--err)}
+.tk-d{color:#C79BE8}
+.tk-n{color:var(--ok)}
+.tk-m{color:#7EC5E8}
+
+/* ---------- results ---------- */
+.res{flex:1;overflow-y:auto;min-height:0}
+.sec{padding:14px 15px;border-bottom:1px solid var(--rule2)}
+.verdict{padding:11px 13px;border-radius:5px;font-family:var(--code);font-size:12px;line-height:1.58;
+  border-left:2px solid var(--dim);background:var(--bg3);color:var(--dim)}
+.verdict.mem{border-left-color:var(--warn);background:var(--warn-bg);color:#F6E2AE}
+.verdict.cmp{border-left-color:var(--ok);background:var(--ok-bg);color:#C4EFD5}
+.verdict.bad{border-left-color:var(--err);background:var(--err-bg);color:#FFC3B8}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:1px;
+  background:var(--rule2);border:1px solid var(--rule2);border-radius:5px;overflow:hidden;margin-top:12px}
+.m{background:var(--bg2);padding:9px 11px}
+.m span{font-family:var(--code);font-size:9.5px;color:var(--dimmer);letter-spacing:.09em;text-transform:uppercase;display:block}
+.m b{font-family:var(--code);font-size:16px;font-weight:600;display:block;margin-top:2px}
+.m b.ok{color:var(--ok)} .m b.warn{color:var(--warn)} .m b.err{color:var(--err)}
+.gauge{height:7px;background:var(--bg3);border-radius:4px;overflow:hidden;margin-top:9px;border:1px solid var(--rule2)}
+.gauge i{display:block;height:100%;background:linear-gradient(90deg,var(--warn),var(--ok));transition:width .3s}
+.gl{display:flex;justify-content:space-between;font-family:var(--code);font-size:10px;color:var(--dimmer);margin-top:4px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+.console{font-family:var(--code);font-size:11.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;
+  background:var(--bg);border:1px solid var(--rule2);border-radius:5px;padding:10px 12px;
+  max-height:220px;overflow-y:auto;color:#B6B8AA}
+.console.err{color:#FFC3B8;border-color:rgba(242,112,92,.4)}
+.hist{font-family:var(--code);font-size:11.5px}
+.hrow{display:flex;gap:10px;align-items:center;padding:6px 8px;border-radius:4px;cursor:pointer;color:var(--dim)}
+.hrow:hover{background:var(--bg3);color:var(--ink)}
+.hrow .i{width:18px;color:var(--dimmer)}
+.hrow .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrow .t{color:var(--ink)}
+.hrow.best .t{color:var(--ok);font-weight:600}
+.empty{font-family:var(--code);font-size:11.5px;color:var(--dimmer);padding:6px 0}
+.feat{display:flex;flex-wrap:wrap;gap:5px}
+.f{font-family:var(--code);font-size:10px;padding:3px 7px;border-radius:3px;border:1px solid var(--rule)}
+.f.y{color:var(--ok);border-color:rgba(127,216,164,.35);background:var(--ok-bg)}
+.f.n{color:var(--dimmer)}
+
+.drow{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--rule2);font-family:var(--code);font-size:11.5px}
+.drow:last-child{border-bottom:0}
+.drow .st{width:42px;flex:none;font-weight:600;letter-spacing:.04em}
+.drow .st.ok{color:var(--ok)}
+.drow .st.warn{color:var(--warn)}
+.drow .st.fail{color:var(--err)}
+.drow .nm{width:82px;flex:none;color:var(--ink)}
+.drow .bd{flex:1;min-width:0;color:var(--dim);word-break:break-word}
+.drow .bd em{display:block;font-style:normal;color:var(--dimmer);margin-top:3px;line-height:1.5}
+.ibar{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.ibar select,.ibar input{font-family:var(--code);font-size:11.5px;background:var(--bg3);color:var(--ink);
+  border:1px solid var(--rule);border-radius:4px;padding:6px 8px}
+.ibar input{flex:1;min-width:110px}
+.ibar select:focus,.ibar input:focus{border-color:var(--ok);outline:none}
+.warnbox{margin-top:10px;padding:9px 11px;border-radius:5px;border-left:2px solid var(--err);
+  background:var(--err-bg);color:#FFC3B8;font-family:var(--code);font-size:11.5px;line-height:1.55}
+#envsec.bad{background:rgba(242,112,92,.05)}
+
+/* ---------- learn drawer ---------- */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:340px;max-width:88vw;background:var(--bg2);
+  border-right:1px solid var(--rule);z-index:61;transform:translateX(-102%);transition:transform .22s ease;
+  display:flex;flex-direction:column}
+.drawer.on{transform:none}
+.dhead{padding:14px 16px;border-bottom:1px solid var(--rule);flex:none}
+.dhead h3{margin:0 0 10px;font-size:13px;letter-spacing:.11em;text-transform:uppercase;font-weight:700}
+.pbar{height:6px;background:var(--bg3);border-radius:4px;overflow:hidden;border:1px solid var(--rule2)}
+.pbar i{display:block;height:100%;background:var(--ok);transition:width .3s}
+.pmeta{display:flex;justify-content:space-between;font-family:var(--code);font-size:10.5px;color:var(--dim);margin-top:6px}
+.dbody{flex:1;overflow-y:auto;padding:6px 0 20px}
+.trk{padding:12px 16px 4px}
+.trk b{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--warn);font-weight:700}
+.trk em{display:block;font-style:normal;font-size:12px;color:var(--dimmer);line-height:1.5;margin-top:4px}
+.les{display:flex;gap:9px;align-items:baseline;padding:6px 16px;cursor:pointer;font-family:var(--code);font-size:11.5px;color:var(--dim)}
+.les:hover{background:var(--bg3);color:var(--ink)}
+.les.on{background:var(--bg3);color:var(--ink);box-shadow:inset 2px 0 0 var(--ok)}
+.les .ck{width:14px;flex:none;color:var(--dimmer)}
+.les.done .ck{color:var(--ok)}
+.les.done .lt{color:var(--dimmer);text-decoration:line-through}
+.les .lt{flex:1}
+.les .lm{color:var(--dimmer);font-size:10.5px}
+.stopper{margin:8px 16px 2px;padding:6px 9px;border-radius:4px;background:var(--bg3);
+  font-family:var(--code);font-size:10.5px;color:var(--dimmer);line-height:1.5}
+
+/* ---------- lesson card ---------- */
+.lcard{padding:12px 15px;border-bottom:1px solid var(--rule2);flex:none;max-height:264px;overflow-y:auto}
+.lc-top{display:flex;gap:9px;align-items:baseline;margin-bottom:8px;flex-wrap:wrap}
+.lc-id{font-family:var(--code);font-size:10.5px;color:var(--dimmer)}
+.lc-t{font-weight:700;font-size:15px}
+.lc-m{font-family:var(--code);font-size:10.5px;color:var(--warn);margin-left:auto}
+.lc-hook{font-size:13.5px;color:#C6C7B9;line-height:1.55;margin-bottom:9px}
+.lc-do{padding:8px 11px;border-radius:5px;background:var(--ok-bg);border-left:2px solid var(--ok);
+  font-size:13.5px;color:#C4EFD5;line-height:1.5}
+.lc-watch{font-family:var(--code);font-size:11.5px;color:var(--dim);margin-top:7px}
+.lc-watch b{color:var(--warn);font-weight:500}
+.lc-btns{display:flex;gap:7px;margin-top:10px;flex-wrap:wrap;align-items:center}
+.lc-then{margin-top:10px;padding:10px 12px;border-radius:5px;background:var(--bg3);
+  border-left:2px solid var(--warn);font-size:13.5px;color:#C6C7B9;line-height:1.58;display:none}
+.lc-then.on{display:block}
+.lc-stuck{margin-top:8px;font-size:12.5px;color:var(--dimmer);line-height:1.5;display:none}
+.lc-stuck.on{display:block}
+.tiny{font-family:var(--code);font-size:10.5px;color:var(--dimmer)}
+
+.status{flex:none;display:flex;gap:16px;align-items:center;padding:6px 16px;background:var(--bg2);
+  border-top:1px solid var(--rule);font-family:var(--code);font-size:10.5px;color:var(--dimmer)}
+.status b{color:var(--dim);font-weight:400}
+@media (max-width:940px){
+  body{overflow:auto;height:auto}
+  .wrap{grid-template-columns:1fr}
+  .pane+.pane{border-left:0;border-top:1px solid var(--rule)}
+  .ed{height:60vh}
+}
+</style>
+</head>
+<body>
+
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer" role="dialog" aria-label="Lessons">
+  <div class="dhead">
+    <h3>Course</h3>
+    <div class="pbar"><i id="pfill" style="width:0%"></i></div>
+    <div class="pmeta"><span id="pcount">0 / 28</span><span id="pleft"></span></div>
+  </div>
+  <div class="dbody" id="dbody"></div>
+</div>
+
+<div class="bar">
+  <span class="brand">Kernel Lab</span>
+  <button class="ghost" id="learn" style="padding:5px 12px">☰ Lessons</button>
+  <span class="dev" id="dev"><span class="dot" style="background:var(--dimmer)"></span>connecting…</span>
+  <span class="spacer"></span>
+  <span class="lbl">warmup</span><input class="num" id="warm" type="number" value="25" min="0" max="200">
+  <span class="lbl">iters</span><input class="num" id="iters" type="number" value="100" min="1" max="1000">
+  <button class="ghost" id="dl">Save .py</button>
+  <button class="run" id="go">Run ⌘⏎</button>
+</div>
+
+<div class="wrap">
+  <div class="pane">
+    <div class="ph"><span>Kernel source</span>
+      <select id="ex"></select>
+    </div>
+    <div class="lcard" id="lcard" style="display:none"></div>
+    <div class="brief" id="brief"></div>
+    <div class="ed">
+      <div class="gutter" id="gut">1</div>
+      <div class="edwrap">
+        <pre id="hl" aria-hidden="true"></pre>
+        <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off"
+                  aria-label="Kernel source code"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="pane">
+    <div class="ph"><span>Result</span><span id="stamp" style="margin-left:auto;text-transform:none;letter-spacing:0"></span></div>
+    <div class="res" id="res">
+      <div class="sec" id="envsec">
+        <div class="ph" style="padding:0 0 9px;background:none;border:0">
+          <span>Environment</span>
+          <button class="ghost" id="recheck" style="margin-left:auto;padding:4px 10px">Recheck</button>
+          <button class="ghost" id="diag" style="padding:4px 10px">Diagnose</button>
+        </div>
+        <div id="diagrows"><div class="empty">press Diagnose to inspect the environment</div></div>
+        <div class="ibar">
+          <select id="pkg">
+            <option value="torch-cu121">torch + CUDA 12.1 (safe default)</option>
+            <option value="torch-cu124">torch + CUDA 12.4</option>
+            <option value="torch-default">torch (default PyPI wheel)</option>
+            <option value="triton">triton</option>
+          </select>
+          <input id="pkgtext" placeholder="or type package names…" aria-label="custom packages">
+          <button class="ghost" id="install" style="color:var(--ink)">Install</button>
+        </div>
+        <div class="console" id="ilog" style="margin-top:10px;display:none"></div>
+      </div>
+
+      <div class="sec">
+        <div class="verdict" id="verdict">Press Run. Your code executes on the GPU and the measurement lands here.</div>
+        <div class="grid4" id="metrics"></div>
+        <div class="gauge"><i id="gfill" style="width:0%"></i></div>
+        <div class="gl"><span>0</span><span id="glr">bandwidth vs peak</span><span>100%</span></div>
+      </div>
+      <div class="sec">
+        <div class="ph" style="padding:0 0 9px;background:none;border:0">Roofline — every run this session</div>
+        <svg id="rl" viewBox="0 0 520 300" role="img" aria-label="Roofline with run history"></svg>
+      </div>
+      <div class="sec">
+        <div class="ph" style="padding:0 0 9px;background:none;border:0">Output</div>
+        <div class="console" id="con">—</div>
+      </div>
+      <div class="sec">
+        <div class="ph" style="padding:0 0 9px;background:none;border:0">History</div>
+        <div class="hist" id="hist"><div class="empty">no runs yet</div></div>
+      </div>
+      <div class="sec">
+        <div class="ph" style="padding:0 0 9px;background:none;border:0">Device features</div>
+        <div class="feat" id="feat"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="status">
+  <span><b id="stLn">ln 1</b></span>
+  <span><b id="stRidge">ridge —</b></span>
+  <span><b id="stRuns">0 runs</b></span>
+  <span class="spacer"></span>
+  <span><b>⌘/Ctrl + Enter to run</b></span>
+</div>
+
+<script src="/curriculum.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+let DEV = null, HISTORY = [], RUNNING = false;
+
+/* ================= examples ================= */
+const EXAMPLES = [
+{
+ name:"1 · Copy — find your real bandwidth",
+ brief:`<b>The floor.</b> One read, one write, no math. Whatever this reports is the fastest your card moves data, and every roofline you draw should use it instead of the 760 GB/s on the box. The buffer is 256 MB on purpose — anything under ~5 MB lives in L2 and reports fiction.
+ <span class="task">Try shrinking N to 1M and watch the bandwidth "improve" impossibly.</span>`,
+ code:`import torch
+
+N = 64 * 1024 * 1024          # 256 MB of fp32
+
+def make_inputs():
+    x = torch.randn(N, device="cuda", dtype=torch.float32)
+    y = torch.empty_like(x)
+    return {"x": x, "y": y}
+
+def run(x, y):
+    y.copy_(x)
+    return y
+
+def bytes_moved(x, y):
+    # one read of x, one write of y
+    return x.numel() * x.element_size() * 2
+`},
+{
+ name:"2 · Eager chain — four kernels",
+ brief:`<b>Four elementwise ops in eager PyTorch.</b> Each is its own kernel launch, so each writes its result to VRAM and the next reads it straight back. Three of those round trips exist only because of kernel boundaries.
+ <span class="task">Note the arithmetic intensity. Then run example 3, which computes exactly the same values.</span>`,
+ code:`import torch
+
+N = 32 * 1024 * 1024          # 64 MB of fp16
+
+def make_inputs():
+    return {"x": torch.randn(N, device="cuda", dtype=torch.float16)}
+
+def run(x):
+    a = x * 2.0
+    b = a + 1.0
+    c = b * torch.sigmoid(1.702 * b)      # gelu, sigmoid approximation
+    return c * 0.5
+
+def bytes_moved(x):
+    # 4 kernels, each reading and writing the whole tensor
+    return x.numel() * x.element_size() * 8
+
+def flops(x):
+    return x.numel() * 6
+`},
+{
+ name:"3 · Fused chain — one Triton kernel",
+ brief:`<b>Identical math, one kernel.</b> The intermediates never leave registers, so the tensor crosses the bus twice instead of eight times. Same FLOPs, a quarter of the bytes — which means four times the arithmetic intensity.
+ <span class="task">Change BLOCK to 256, then 4096. The occupancy trade-off is visible in the timing.</span>`,
+ code:`import torch
+import triton
+import triton.language as tl
+
+N = 32 * 1024 * 1024
+
+@triton.jit
+def _chain(x_ptr, y_ptr, n, BLOCK: tl.constexpr):
+    pid = tl.program_id(0)
+    offs = pid * BLOCK + tl.arange(0, BLOCK)
+    mask = offs < n
+
+    x = tl.load(x_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+
+    b = x * 2.0 + 1.0                      # all of this stays
+    c = b * tl.sigmoid(1.702 * b)          # in registers
+    out = c * 0.5
+
+    tl.store(y_ptr + offs, out.to(tl.float16), mask=mask)
+
+def make_inputs():
+    return {"x": torch.randn(N, device="cuda", dtype=torch.float16)}
+
+def run(x):
+    y = torch.empty_like(x)
+    BLOCK = 1024
+    grid = (triton.cdiv(x.numel(), BLOCK),)
+    _chain[grid](x, y, x.numel(), BLOCK=BLOCK)
+    return y
+
+def reference(x):
+    a = x * 2.0
+    b = a + 1.0
+    c = b * torch.sigmoid(1.702 * b)
+    return c * 0.5
+
+def bytes_moved(x):
+    return x.numel() * x.element_size() * 2
+
+def flops(x):
+    return x.numel() * 6
+`},
+{
+ name:"4 · Softmax — a real Triton kernel",
+ brief:`<b>Row-wise softmax, one program per row.</b> The whole row is loaded once into SRAM, and max, exp and sum all happen there. Eager PyTorch makes three passes over VRAM to do this; here it is one.
+ <span class="task">Compare against the reference by deleting the Triton launch and returning torch.softmax instead.</span>`,
+ code:`import torch
+import triton
+import triton.language as tl
+
+ROWS, COLS = 8192, 2048
+
+@triton.jit
+def _softmax(x_ptr, y_ptr, stride, n_cols, BLOCK: tl.constexpr):
+    row = tl.program_id(0)
+    cols = tl.arange(0, BLOCK)
+    mask = cols < n_cols
+
+    x = tl.load(x_ptr + row * stride + cols, mask=mask, other=-float("inf"))
+
+    x = x - tl.max(x, axis=0)              # numerically safe
+    e = tl.exp(x)
+    y = e / tl.sum(e, axis=0)
+
+    tl.store(y_ptr + row * stride + cols, y, mask=mask)
+
+def make_inputs():
+    return {"x": torch.randn(ROWS, COLS, device="cuda", dtype=torch.float32)}
+
+def run(x):
+    y = torch.empty_like(x)
+    BLOCK = triton.next_power_of_2(x.shape[1])
+    _softmax[(x.shape[0],)](x, y, x.stride(0), x.shape[1], BLOCK=BLOCK)
+    return y
+
+def reference(x):
+    return torch.softmax(x, axis=-1)
+
+def bytes_moved(x):
+    return x.numel() * x.element_size() * 2
+
+def flops(x):
+    return x.numel() * 5
+`},
+{
+ name:"5 · Attention — are you already on FA2?",
+ brief:`<b>scaled_dot_product_attention dispatches to FlashAttention-2 on sm_80 and up.</b> You may already be getting it without knowing. The printed backend tells you which kernel actually ran.
+ <span class="task">Push SEQ to 8192. Traffic grows linearly, not quadratically — that is the tiling working.</span>`,
+ code:`import torch
+from torch.nn.attention import sdpa_kernel, SDPBackend
+
+B, H, SEQ, D = 4, 32, 2048, 64
+
+def make_inputs():
+    f = lambda: torch.randn(B, H, SEQ, D, device="cuda", dtype=torch.float16)
+    return {"q": f(), "k": f(), "v": f()}
+
+def run(q, k, v):
+    return torch.nn.functional.scaled_dot_product_attention(q, k, v, is_causal=True)
+
+def reference(q, k, v):
+    with sdpa_kernel(SDPBackend.MATH):
+        return torch.nn.functional.scaled_dot_product_attention(q, k, v, is_causal=True)
+
+def bytes_moved(q, k, v):
+    # Q, K, V in and one output out. The S x S score matrix never touches VRAM.
+    return 4 * q.numel() * q.element_size()
+
+def flops(q, k, v):
+    # QK^T and PV, halved for the causal mask
+    return 2 * 2 * B * H * SEQ * SEQ * D // 2
+`},
+{
+ name:"6 · Blank",
+ brief:`<b>Your own kernel.</b> The contract is four functions: <code>make_inputs()</code> returns a dict of tensors, <code>run(**inputs)</code> is the thing being timed, and optionally <code>reference()</code>, <code>bytes_moved()</code> and <code>flops()</code>. Without the last two there is no roofline position to report.`,
+ code:`import torch
+
+def make_inputs():
+    return {"x": torch.randn(1024 * 1024, device="cuda", dtype=torch.float16)}
+
+def run(x):
+    return x * 2.0
+
+def reference(x):
+    return x * 2.0
+
+def bytes_moved(x):
+    return x.numel() * x.element_size() * 2
+
+def flops(x):
+    return x.numel()
+`}
+];
+
+/* ================= editor ================= */
+const KW = "def|return|import|from|for|if|else|elif|while|in|not|and|or|None|True|False|class|with|as|lambda|pass|raise|try|except|finally|yield|global|assert|del|is|break|continue";
+const RX = new RegExp(
+  "(#[^\\n]*)" +
+  "|(\"\"\"[\\s\\S]*?\"\"\"|'''[\\s\\S]*?'''|\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*')" +
+  "|(@[\\w.]+)" +
+  "|\\b(" + KW + ")\\b" +
+  "|\\b(\\d+\\.?\\d*(?:e-?\\d+)?)\\b" +
+  "|\\b(tl|triton|torch)\\b", "g");
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+function highlight(){
+  const t = $("#src").value;
+  $("#hl").innerHTML = esc(t).replace(RX, (m,c,s,d,k,n,mod) =>
+      c ? `<span class="tk-c">${m}</span>`
+    : s ? `<span class="tk-s">${m}</span>`
+    : d ? `<span class="tk-d">${m}</span>`
+    : k ? `<span class="tk-k">${m}</span>`
+    : n ? `<span class="tk-n">${m}</span>`
+    :     `<span class="tk-m">${m}</span>`) + "\n";
+  const lines = t.split("\n").length;
+  $("#gut").innerHTML = Array.from({length:lines}, (_,i) => i+1).join("<br>");
+}
+function syncScroll(){
+  const ta = $("#src");
+  $("#hl").scrollTop = ta.scrollTop; $("#hl").scrollLeft = ta.scrollLeft;
+  $("#gut").scrollTop = ta.scrollTop;
+}
+function caretLine(){
+  const ta = $("#src");
+  $("#stLn").textContent = "ln " + (ta.value.slice(0, ta.selectionStart).split("\n").length);
+}
+
+/* ================= device ================= */
+async function loadDevice(){
+  try {
+    const r = await fetch("/api/device");
+    DEV = await r.json();
+  } catch {
+    $("#dev").innerHTML = `<span class="dot" style="background:var(--err)"></span>server unreachable — is server.py running?`;
+    return;
+  }
+  if (!DEV.ok){
+    $("#dev").innerHTML = `<span class="dot" style="background:var(--err)"></span>${esc(DEV.error)}`;
+    $("#go").disabled = true;
+    $("#envsec").classList.add("bad");
+    loadDiagnose();                    // they need this now, not after hunting for a button
+    return;
+  }
+  $("#envsec").classList.remove("bad");
+  $("#go").disabled = false;
+  $("#dev").innerHTML =
+    `<span class="dot" style="background:var(--ok)"></span>` +
+    `<span><b>${esc(String(DEV.name))}</b></span><span>${esc(String(DEV.arch))} · ${Number(DEV.sms)} SMs</span>` +
+    `<span>${Number(DEV.vram_gb)} GB · L2 ${Number(DEV.l2_mb)} MB</span>` +
+    `<span>triton ${esc(String(DEV.triton || "—"))}</span>`;
+  if (DEV.ridge) $("#stRidge").textContent = "ridge " + DEV.ridge + " FLOP/byte";
+  $("#feat").innerHTML = DEV.features.map(f =>
+    `<span class="f ${f.have?'y':'n'}">${f.have?'✓':'✗'} ${esc(f.name)}</span>`).join("");
+  drawRoofline();
+}
+
+/* ================= course ================= */
+let DONE = new Set(), CURRENT = null, RAN_THIS_LESSON = false;
+
+const allLessons = () => (typeof TRACKS === "undefined" ? []
+  : TRACKS.flatMap(t => t.lessons.map(l => ({...l, track: t.name}))));
+
+async function loadProgress(){
+  try {
+    const d = await (await fetch("/api/progress")).json();
+    DONE = new Set(d.done || []);
+  } catch { DONE = new Set(); }
+  renderDrawer();
+}
+
+async function saveProgress(){
+  try {
+    await fetch("/api/progress", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({done:[...DONE]})
+    });
+  } catch {/* progress is a nicety; never block on it */}
+}
+
+function renderDrawer(){
+  if (typeof TRACKS === "undefined"){
+    $("#dbody").innerHTML = '<div class="stopper">curriculum.js did not load. It must sit next to server.py.</div>';
+    return;
+  }
+  const all = allLessons();
+  const done = all.filter(l => DONE.has(l.id)).length;
+  const left = all.filter(l => !DONE.has(l.id)).reduce((a,l) => a + l.mins, 0);
+  $("#pfill").style.width = (done / all.length * 100) + "%";
+  $("#pcount").textContent = `${done} / ${all.length} done`;
+  $("#pleft").textContent = left >= 60 ? `~${(left/60).toFixed(1)} h left` : `~${left} min left`;
+
+  $("#dbody").innerHTML = TRACKS.map(t => {
+    const mins = t.lessons.reduce((a,l) => a + l.mins, 0);
+    const rows = t.lessons.map(l =>
+      `<div class="les ${DONE.has(l.id)?'done':''} ${CURRENT===l.id?'on':''}" data-id="${l.id}">
+         <span class="ck">${DONE.has(l.id)?'✓':'○'}</span>
+         <span class="lt">${esc(l.t)}</span>
+         <span class="lm">${l.mins}m</span>
+       </div>`).join("");
+    return `<div class="trk"><b>${esc(t.name)} · ${mins}m</b><em>${esc(t.blurb)}</em></div>${rows}
+            <div class="stopper">Good place to stop.</div>`;
+  }).join("");
+
+  document.querySelectorAll(".les").forEach(el =>
+    el.addEventListener("click", () => { openLesson(el.dataset.id); toggleDrawer(false); }));
+}
+
+function openLesson(id){
+  const l = allLessons().find(x => x.id === id);
+  if (!l) return;
+  CURRENT = id;
+  RAN_THIS_LESSON = false;
+
+  $("#brief").style.display = "none";
+  const card = $("#lcard");
+  card.style.display = "block";
+  card.innerHTML = `
+    <div class="lc-top">
+      <span class="lc-id">${l.id}</span>
+      <span class="lc-t">${esc(l.t)}</span>
+      <span class="lc-m">${l.mins} min</span>
+    </div>
+    <div class="lc-hook">${esc(l.hook)}</div>
+    <div class="lc-do"><b>Do this:</b> ${esc(l.act)}</div>
+    <div class="lc-watch">Watch: <b>${esc(l.watch)}</b></div>
+    <div class="lc-btns">
+      ${l.code ? '<button class="ghost" id="lcLoad">Load code</button>' : ''}
+      <button class="ghost" id="lcThen">What just happened?</button>
+      ${l.stuck ? '<button class="ghost" id="lcStuck">Stuck?</button>' : ''}
+      <button class="ghost" id="lcDone" style="color:var(--ok)">
+        ${DONE.has(l.id) ? '✓ Done' : 'Mark done'}</button>
+      <button class="ghost" id="lcNext">Next →</button>
+    </div>
+    <div class="lc-then" id="lcThenBox">${esc(l.then)}</div>
+    ${l.stuck ? `<div class="lc-stuck" id="lcStuckBox">${esc(l.stuck)}</div>` : ''}`;
+
+  if (l.code) $("#lcLoad").addEventListener("click", () => {
+    $("#src").value = l.code; highlight(); syncScroll();
+  });
+
+  $("#lcThen").addEventListener("click", () => {
+    const box = $("#lcThenBox");
+    // Explanation stays shut until you've actually run something. Reading the
+    // answer first is how this material stops sticking.
+    if (!RAN_THIS_LESSON && !DONE.has(l.id) && l.code){
+      box.classList.add("on");
+      box.innerHTML = `<span class="tiny">Run it first — this lands much harder once you've seen the number.</span>
+        <div style="margin-top:8px">${esc(l.then)}</div>`;
+    } else {
+      box.classList.toggle("on");
+    }
+  });
+
+  if (l.stuck) $("#lcStuck").addEventListener("click", () => $("#lcStuckBox").classList.toggle("on"));
+
+  $("#lcDone").addEventListener("click", () => {
+    if (DONE.has(l.id)) DONE.delete(l.id); else DONE.add(l.id);
+    saveProgress(); renderDrawer(); openLesson(l.id);
+  });
+
+  $("#lcNext").addEventListener("click", () => {
+    const all = allLessons();
+    const i = all.findIndex(x => x.id === l.id);
+    if (i >= 0 && i + 1 < all.length){
+      DONE.add(l.id); saveProgress();
+      openLesson(all[i + 1].id);
+      $("#res").scrollTop = 0;
+    }
+  });
+
+  if (l.code){ $("#src").value = l.code; highlight(); syncScroll(); }
+  renderDrawer();
+}
+
+function toggleDrawer(force){
+  const open = force !== undefined ? force : !$("#drawer").classList.contains("on");
+  $("#drawer").classList.toggle("on", open);
+  $("#scrim").classList.toggle("on", open);
+}
+
+function resumeOrStart(){
+  const all = allLessons();
+  if (!all.length) return;
+  const next = all.find(l => !DONE.has(l.id)) || all[0];
+  openLesson(next.id);
+}
+
+/* ================= environment ================= */
+async function loadDiagnose(){
+  $("#diagrows").innerHTML = '<div class="empty">checking…</div>';
+  let d;
+  try { d = await (await fetch("/api/diagnose")).json(); }
+  catch { $("#diagrows").innerHTML = '<div class="empty">server unreachable</div>'; return; }
+
+  $("#diagrows").innerHTML = d.rows.map(r =>
+    `<div class="drow">
+       <span class="st ${r.status}">${r.status.toUpperCase()}</span>
+       <span class="nm">${esc(r.name)}</span>
+       <span class="bd">${esc(r.value)}${r.hint ? `<em>${esc(r.hint)}</em>` : ""}</span>
+     </div>`).join("");
+
+  const smiFailed = d.rows.some(r => r.name === "nvidia-smi" && r.status === "fail");
+  const old = $("#envsec").querySelector(".warnbox");
+  if (old) old.remove();
+  if (smiFailed){
+    const w = document.createElement("div");
+    w.className = "warnbox";
+    w.textContent = "nvidia-smi cannot see a GPU. Installing torch will not fix this — "
+      + "fix the driver first, or everything below will keep failing for a reason the "
+      + "error messages will not name.";
+    $("#diagrows").after(w);
+  }
+}
+
+let iPoll = null, iSeen = 0, iStart = 0;
+
+async function doInstall(){
+  const custom = $("#pkgtext").value.trim();
+  const body = custom ? {preset:"", packages:custom} : {preset:$("#pkg").value, packages:""};
+
+  let d;
+  try {
+    d = await (await fetch("/api/install", {
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
+    })).json();
+  } catch { d = {ok:false, error:"server unreachable"}; }
+
+  const log = $("#ilog");
+  log.style.display = "block";
+  if (!d.ok){ log.className = "console err"; log.textContent = d.error; return; }
+
+  log.className = "console";
+  log.textContent = "";
+  iSeen = 0; iStart = Date.now();
+  $("#install").disabled = true;
+  $("#pkg").disabled = true; $("#pkgtext").disabled = true;
+  iPoll = setInterval(pollInstall, 700);
+  pollInstall();
+}
+
+async function pollInstall(){
+  let d;
+  try { d = await (await fetch("/api/install/log?since=" + iSeen)).json(); }
+  catch { return; }
+
+  const log = $("#ilog");
+  if (d.lines.length){
+    log.textContent += d.lines.join("\n") + "\n";
+    iSeen = d.total;
+    log.scrollTop = log.scrollHeight;
+  }
+  const secs = Math.round((Date.now() - iStart) / 1000);
+  $("#install").textContent = d.running ? `Installing… ${secs}s` : "Install";
+
+  if (!d.running){
+    clearInterval(iPoll); iPoll = null;
+    $("#install").disabled = false;
+    $("#pkg").disabled = false; $("#pkgtext").disabled = false;
+    if (d.returncode === 0){ await loadDevice(); await loadDiagnose(); }
+    else log.className = "console err";
+  }
+}
+
+/* ================= roofline ================= */
+const lgx = (v,a,b,w) => (Math.log10(v)-Math.log10(a))/(Math.log10(b)-Math.log10(a))*w;
+function drawRoofline(){
+  const W=520,H=300,PL=48,PR=14,PT=12,PB=34, w=W-PL-PR, h=H-PT-PB;
+  const x0=0.05,x1=1000,y0=0.02,y1=300;
+  if (!DEV || !DEV.ok || !DEV.peaks){ $("#rl").innerHTML=""; return; }
+  const BW = DEV.peaks.bw, PEAK = DEV.peaks.fp16_tc/1e12, ridge = DEV.peaks.fp16_tc/BW;
+  const X = v => lgx(Math.max(v,x0),x0,x1,w);
+  const Y = v => h - lgx(Math.max(v,y0),y0,y1,h);
+  let s = `<g transform="translate(${PL},${PT})">`;
+  for (const g of [0.1,1,10,100,1000]){
+    s += `<line x1="${X(g)}" y1="0" x2="${X(g)}" y2="${h}" stroke="var(--rule2)"/>`;
+    s += `<text x="${X(g)}" y="${h+15}" fill="var(--dimmer)" font-family="var(--code)" font-size="9" text-anchor="middle">${g}</text>`;
+  }
+  for (const g of [0.1,1,10,100]){
+    s += `<line x1="0" y1="${Y(g)}" x2="${w}" y2="${Y(g)}" stroke="var(--rule2)"/>`;
+    s += `<text x="-7" y="${Y(g)+3}" fill="var(--dimmer)" font-family="var(--code)" font-size="9" text-anchor="end">${g}</text>`;
+  }
+  s += `<text x="${w/2}" y="${h+30}" fill="var(--dim)" font-family="var(--code)" font-size="9.5" text-anchor="middle">FLOP / BYTE</text>`;
+  s += `<text x="-34" y="${h/2}" fill="var(--dim)" font-family="var(--code)" font-size="9.5" text-anchor="middle" transform="rotate(-90,-34,${h/2})">TFLOP/S</text>`;
+
+  const XR = X(ridge);
+  s += `<rect x="0" y="0" width="${XR}" height="${h}" fill="var(--warn)" opacity=".05"/>`;
+  s += `<rect x="${XR}" y="0" width="${w-XR}" height="${h}" fill="var(--ok)" opacity=".05"/>`;
+  s += `<path d="M ${X(x0)} ${Y(BW*x0/1e12)} L ${XR} ${Y(PEAK)}" stroke="var(--warn)" stroke-width="2" fill="none"/>`;
+  s += `<path d="M ${XR} ${Y(PEAK)} L ${X(x1)} ${Y(PEAK)}" stroke="var(--ok)" stroke-width="2" fill="none"/>`;
+  s += `<line x1="${XR}" y1="${Y(PEAK)}" x2="${XR}" y2="${h}" stroke="var(--dimmer)" stroke-dasharray="3 3"/>`;
+
+  HISTORY.forEach((r,i) => {
+    if (!r.ai || !r.tflops) return;
+    const last = i === HISTORY.length-1;
+    s += `<circle cx="${X(r.ai)}" cy="${Y(r.tflops)}" r="${last?6:3.5}"
+          fill="${last?'var(--ink)':'var(--dim)'}" opacity="${last?1:.5}"/>`;
+    if (last) s += `<circle cx="${X(r.ai)}" cy="${Y(r.tflops)}" r="10" fill="none" stroke="var(--ink)" opacity=".4"/>`;
+  });
+  s += `</g>`;
+  $("#rl").innerHTML = s;
+}
+
+/* ================= run ================= */
+async function go(){
+  if (RUNNING) return;
+  RUNNING = true; $("#go").disabled = true; $("#go").textContent = "Running…";
+  $("#stamp").textContent = "";
+  try {
+    const r = await fetch("/api/run", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({
+        code: $("#src").value,
+        warmup: parseInt($("#warm").value,10) || 0,
+        iters: parseInt($("#iters").value,10) || 100
+      })
+    });
+    show(await r.json());
+  } catch (e) {
+    show({ok:false, error:"Lost the server. Did it crash, or did a kernel wedge the CUDA context? Check the terminal."});
+  } finally {
+    RUNNING = false; $("#go").disabled = false; $("#go").innerHTML = "Run ⌘⏎";
+  }
+}
+
+function show(d){
+  const v = $("#verdict"), con = $("#con");
+  $("#stamp").textContent = new Date().toLocaleTimeString();
+  RAN_THIS_LESSON = true;      // unlocks "What just happened?" for this lesson
+
+  if (!d.ok){
+    v.className = "verdict bad";
+    v.textContent = (d.phase ? `Failed during ${d.phase}. ` : "") + d.error;
+    con.className = "console err";
+    con.textContent = (d.stdout ? d.stdout + "\n" : "") + (d.traceback || "");
+    $("#metrics").innerHTML = ""; $("#gfill").style.width = "0%";
+    return;
+  }
+
+  con.className = "console";
+  con.textContent = d.stdout && d.stdout.trim() ? d.stdout : "— no output —";
+
+  const cells = [
+    ["median", d.ms.toFixed(3) + " ms", ""],
+    ["spread", (d.ms_min).toFixed(2) + "–" + (d.ms_max).toFixed(2), ""],
+  ];
+  if (d.bandwidth_gbs) cells.push(["bandwidth", d.bandwidth_gbs.toFixed(0) + " GB/s", "warn"]);
+  if (d.pct_bw)        cells.push(["of peak bw", d.pct_bw.toFixed(1) + "%", ""]);
+  if (d.tflops)        cells.push(["throughput", d.tflops.toFixed(2) + " TF/s", "ok"]);
+  if (d.ai)            cells.push(["intensity", d.ai.toFixed(2), ""]);
+  if (d.correct !== null && d.correct !== undefined)
+    cells.push(["correct", d.correct ? "PASS" : "FAIL", d.correct ? "ok" : "err"]);
+  $("#metrics").innerHTML = cells.map(([l,val,c]) =>
+    `<div class="m"><span>${l}</span><b class="${c}">${val}</b></div>`).join("");
+
+  const pct = Math.min(100, d.pct_bw || 0);
+  $("#gfill").style.width = pct + "%";
+  $("#glr").textContent = d.pct_bw ? `${pct.toFixed(1)}% of peak bandwidth` : "bandwidth vs peak";
+
+  if (d.correct === false){
+    v.className = "verdict bad";
+    v.textContent = `Wrong answer. Max absolute difference ${d.max_diff.toExponential(2)}. `
+      + `Timing is meaningless until this passes — a fast kernel that computes the wrong thing is just a fast bug.`;
+  } else if (d.verdict === "memory"){
+    const ceil = d.ai && d.ridge ? ` At this intensity the ceiling is ${(d.ai/d.ridge*100).toFixed(1)}% of peak FLOPS.` : "";
+    v.className = "verdict mem";
+    v.textContent = `Memory-bound.${ceil} Only moving fewer bytes will make this faster — fuse operators, `
+      + `quantise, keep tiles on chip. Adding arithmetic here is free.`;
+  } else if (d.verdict === "compute"){
+    v.className = "verdict cmp";
+    v.textContent = `Compute-bound at ${d.ai.toFixed(1)} FLOP/byte, past the ridge point of ${d.ridge.toFixed(0)}. `
+      + `The bus is keeping up. Tile shape, occupancy and tensor core utilisation are what move it now.`;
+  } else {
+    v.className = "verdict";
+    v.textContent = `Ran clean in ${d.ms.toFixed(3)} ms. Define flops() as well as bytes_moved() to get a roofline position.`;
+  }
+
+  HISTORY.push({
+    name: EXAMPLES[$("#ex").selectedIndex].name.split(" · ")[0],
+    ms: d.ms, ai: d.ai, tflops: d.tflops,
+    bw: d.bandwidth_gbs, correct: d.correct, code: $("#src").value
+  });
+  renderHistory();
+  drawRoofline();
+}
+
+function renderHistory(){
+  $("#stRuns").textContent = HISTORY.length + (HISTORY.length===1 ? " run" : " runs");
+  if (!HISTORY.length) return;
+  const best = Math.min(...HISTORY.map(h => h.ms));
+  $("#hist").innerHTML = HISTORY.map((h,i) =>
+    `<div class="hrow ${h.ms===best?'best':''}" data-i="${i}">
+       <span class="i">${i+1}</span>
+       <span class="n">ex ${h.name}${h.correct===false?' · WRONG':''}</span>
+       <span class="t">${h.ms.toFixed(3)} ms</span>
+       <span style="color:var(--dimmer)">${h.bw?h.bw.toFixed(0)+' GB/s':''}</span>
+     </div>`).reverse().join("");
+  document.querySelectorAll(".hrow").forEach(el =>
+    el.addEventListener("click", () => {
+      $("#src").value = HISTORY[+el.dataset.i].code; highlight();
+    }));
+}
+
+/* ================= init ================= */
+function loadExample(i){
+  $("#brief").innerHTML = EXAMPLES[i].brief;
+  $("#src").value = EXAMPLES[i].code;
+  highlight(); syncScroll();
+}
+
+function init(){
+  $("#ex").innerHTML = EXAMPLES.map(e => `<option>${e.name}</option>`).join("");
+  $("#ex").addEventListener("change", e => {
+    CURRENT = null; RAN_THIS_LESSON = false;
+    $("#lcard").style.display = "none";
+    $("#brief").style.display = "block";
+    loadExample(e.target.selectedIndex);
+    renderDrawer();
+  });
+  loadExample(0);
+
+  $("#learn").addEventListener("click", () => toggleDrawer());
+  $("#scrim").addEventListener("click", () => toggleDrawer(false));
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") toggleDrawer(false);
+  });
+
+  const ta = $("#src");
+  ta.addEventListener("input", highlight);
+  ta.addEventListener("scroll", syncScroll);
+  ta.addEventListener("keyup", caretLine);
+  ta.addEventListener("click", caretLine);
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Tab"){
+      e.preventDefault();
+      const s = ta.selectionStart, en = ta.selectionEnd;
+      ta.value = ta.value.slice(0,s) + "    " + ta.value.slice(en);
+      ta.selectionStart = ta.selectionEnd = s + 4;
+      highlight();
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter"){ e.preventDefault(); go(); }
+  });
+
+  $("#go").addEventListener("click", go);
+  $("#recheck").addEventListener("click", loadDevice);
+  $("#diag").addEventListener("click", loadDiagnose);
+  $("#install").addEventListener("click", doInstall);
+  $("#pkgtext").addEventListener("keydown", e => { if (e.key === "Enter") doInstall(); });
+  $("#dl").addEventListener("click", () => {
+    const blob = new Blob([ta.value], {type:"text/x-python"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "kernel.py";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  loadDevice();
+  loadProgress().then(resumeOrStart);
+}
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
